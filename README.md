@@ -49,3 +49,10 @@ Refer to https://github.com/oandrew/ipod-gadget for more info on how to get the 
 
 
 
+
+## EscaPi fork
+
+This fork links the client to EscaPi's glue service (a car radio project): `ipod serve
+--glue /run/glue/ipod.sock /dev/iap0`. Track title, artist, album, length, position and play
+state come from glue (what the head unit shows); the head unit's play controls go back to glue
+as keys. Protocol: JSON lines, see `cmd/ipod/glue.go`. Without `--glue` it behaves as upstream.

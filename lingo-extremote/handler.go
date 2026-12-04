@@ -6,6 +6,23 @@ import (
 
 type DeviceExtRemote interface {
 	PlaybackStatus() (trackLength, trackPos uint32, state PlayerState)
+	TrackInfo() (title, artist, album string)
+	PlayControl(cmd PlayControlCmd)
+}
+
+// Placeholder answers when no device is given (as before the glue link).
+func playStatus(dev DeviceExtRemote) (uint32, uint32, PlayerState) {
+	if dev == nil {
+		return 300 * 1000, 20 * 1000, PlayerStatePaused
+	}
+	return dev.PlaybackStatus()
+}
+
+func trackInfo(dev DeviceExtRemote) (string, string, string) {
+	if dev == nil {
+		return "title", "artist", "album"
+	}
+	return dev.TrackInfo()
 }
 
 func ackSuccess(req *ipod.Command) *ACK {
@@ -46,9 +63,10 @@ func HandleExtRemote(req *ipod.Command, tr ipod.CommandWriter, dev DeviceExtRemo
 		var info interface{}
 		switch msg.InfoType {
 		case TrackInfoCaps:
+			length, _, _ := playStatus(dev)
 			info = &TrackCaps{
 				Caps:         0x0,
-				TrackLength:  300 * 1000,
+				TrackLength:  length,
 				ChapterCount: 1,
 			}
 		case TrackInfoDescription, TrackInfoLyrics:
@@ -85,10 +103,11 @@ func HandleExtRemote(req *ipod.Command, tr ipod.CommandWriter, dev DeviceExtRemo
 	case *RetrieveCategorizedDatabaseRecords:
 		ipod.Respond(req, tr, &ReturnCategorizedDatabaseRecord{})
 	case *GetPlayStatus:
+		length, pos, state := playStatus(dev)
 		ipod.Respond(req, tr, &ReturnPlayStatus{
-			TrackLength:   300 * 1000,
-			TrackPosition: 20 * 1000,
-			State:         PlayerStatePaused,
+			TrackLength:   length,
+			TrackPosition: pos,
+			State:         state,
 		})
 	case *GetCurrentPlayingTrackIndex:
 		ipod.Respond(req, tr, &ReturnCurrentPlayingTrackIndex{
@@ -96,15 +115,15 @@ func HandleExtRemote(req *ipod.Command, tr ipod.CommandWriter, dev DeviceExtRemo
 		})
 	case *GetIndexedPlayingTrackTitle:
 		ipod.Respond(req, tr, &ReturnIndexedPlayingTrackTitle{
-			Title: ipod.StringToBytes("title"),
+			Title: ipod.StringToBytes(func() string { t, _, _ := trackInfo(dev); return t }()),
 		})
 	case *GetIndexedPlayingTrackArtistName:
 		ipod.Respond(req, tr, &ReturnIndexedPlayingTrackArtistName{
-			ArtistName: ipod.StringToBytes("artist"),
+			ArtistName: ipod.StringToBytes(func() string { _, a, _ := trackInfo(dev); return a }()),
 		})
 	case *GetIndexedPlayingTrackAlbumName:
 		ipod.Respond(req, tr, &ReturnIndexedPlayingTrackAlbumName{
-			AlbumName: ipod.StringToBytes("album"),
+			AlbumName: ipod.StringToBytes(func() string { _, _, a := trackInfo(dev); return a }()),
 		})
 	case *SetPlayStatusChangeNotification:
 		ipod.Respond(req, tr, ackSuccess(req))
@@ -113,6 +132,9 @@ func HandleExtRemote(req *ipod.Command, tr ipod.CommandWriter, dev DeviceExtRemo
 	case *PlayCurrentSelection:
 		ipod.Respond(req, tr, ackSuccess(req))
 	case *PlayControl:
+		if dev != nil {
+			dev.PlayControl(msg.Cmd)
+		}
 		ipod.Respond(req, tr, ackSuccess(req))
 	case *GetTrackArtworkTimes:
 		ipod.Respond(req, tr, &RetTrackArtworkTimes{})

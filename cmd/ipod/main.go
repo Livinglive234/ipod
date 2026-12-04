@@ -130,11 +130,18 @@ func main() {
 					Name:  "write-trace, w",
 					Usage: "Write trace to a `file`",
 				},
+				cli.StringFlag{
+					Name:  "glue, g",
+					Usage: "EscaPi glue's iPod `socket` (track info from it, play controls to it)",
+				},
 			},
 			Action: func(c *cli.Context) error {
 				path := c.Args().First()
 				if path == "" {
 					return UsageError{fmt.Errorf("device path is missing")}
+				}
+				if sock := c.String("glue"); sock != "" {
+					glueDev = NewGlueLink(sock)
 				}
 				f, err := openDevice(path)
 				le := log.WithField("path", path)
@@ -385,6 +392,9 @@ func processFrames(frameTransport ipod.FrameReadWriter) {
 
 var devGeneral = &DevGeneral{}
 
+// Set by `serve --glue`; nil keeps the placeholder answers.
+var glueDev *GlueLink
+
 func handlePacket(cmdWriter ipod.CommandWriter, cmd *ipod.Command) {
 	switch cmd.ID.LingoID() {
 	case ipod.LingoGeneralID:
@@ -401,7 +411,11 @@ func handlePacket(cmdWriter ipod.CommandWriter, cmd *ipod.Command) {
 	case ipod.LingoDisplayRemoteID:
 		dispremote.HandleDispRemote(cmd, cmdWriter, nil)
 	case ipod.LingoExtRemoteID:
-		extremote.HandleExtRemote(cmd, cmdWriter, nil)
+		if glueDev != nil {
+			extremote.HandleExtRemote(cmd, cmdWriter, glueDev)
+		} else {
+			extremote.HandleExtRemote(cmd, cmdWriter, nil)
+		}
 	case ipod.LingoDigitalAudioID:
 		audio.HandleAudio(cmd, cmdWriter, nil)
 	}
