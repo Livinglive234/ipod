@@ -68,6 +68,8 @@ func (g *GlueLink) run() {
 			g.track = msg.glueTrack
 			g.at = time.Now()
 			g.mu.Unlock()
+			log.WithField("title", msg.Title).WithField("artist", msg.Artist).
+				WithField("playing", msg.Playing).Debug("glue track")
 		}
 		g.mu.Lock()
 		g.conn = nil
