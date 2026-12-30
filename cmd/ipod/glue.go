@@ -27,6 +27,10 @@ type glueTrack struct {
 	Playing    bool   `json:"playing"`
 }
 
+// How long glue may take to accept a line. It's written from the iPod protocol handler, so a
+// stalled glue mustn't hold SYNC up for longer.
+const glueWriteTimeout = time.Second
+
 type GlueLink struct {
 	path string
 
@@ -88,8 +92,21 @@ func (g *GlueLink) send(msg interface{}) {
 	g.mu.Lock()
 	conn := g.conn
 	g.mu.Unlock()
-	if conn != nil {
-		conn.Write(append(b, '\n'))
+	if conn == nil {
+		return
+	}
+	err = conn.SetWriteDeadline(time.Now().Add(glueWriteTimeout))
+	if err == nil {
+		_, err = conn.Write(append(b, '\n'))
+	}
+	if err != nil {
+		log.WithError(err).Warn("glue write failed, reconnecting")
+		g.mu.Lock()
+		if g.conn == conn {
+			g.conn = nil // later sends don't wait on it too
+		}
+		g.mu.Unlock()
+		conn.Close() // ends run's read loop, which connects again
 	}
 }
 
